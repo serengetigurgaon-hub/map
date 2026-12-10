@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Serengeti Park Map</title>
+<style>
+  :root{--g:#2d5a3d;--bg:#e6f0d6}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:#1d2b22}
+  header{padding:10px 14px;background:var(--g);color:#fff;display:flex;justify-content:space-between;align-items:center}
+  header h1{font-size:18px;margin:0}
+  #status{font-size:12px;opacity:.9}
+  #wrap{position:relative;overflow:hidden;touch-action:none}
+  svg{width:100%;height:auto;display:block}
+  .z text{font:600 26px system-ui;fill:#1d2b22;text-anchor:middle;pointer-events:none}
+  #bar{position:sticky;bottom:0;background:#fff;border-top:1px solid #ccc;padding:10px 14px;font-size:14px}
+  #bar b{color:var(--g)}
+  button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--g);background:#fff;color:var(--g);margin:4px 4px 0 0}
+  button.p{background:var(--g);color:#fff}
+  #cal{display:none;padding:10px 14px;background:#fff8dc;font-size:13px}
+  #cal.on{display:block}
+  .pulse{animation:p 2s infinite}
+  @keyframes p{0%{r:26;opacity:.6}100%{r:60;opacity:0}}
+</style>
+</head>
+<body>
+<header><h1>Serengeti · Gurugram</h1><div id="status">Starting…</div></header>
+
+<div id="cal">
+  <b>Calibration mode (staff only).</b> Stand at a recognisable spot (e.g. Reception door), tap that spot on the map, then press "Add point". Repeat for at least 3 spots that are far apart (e.g. Main entrance, Peppa Hill, Aviary). Then Save.
+  <div id="calinfo"></div>
+  <button class="p" id="addpt">Add point from GPS</button>
+  <button id="undo">Undo last</button>
+  <button id="save" class="p">Save calibration</button>
+  <button id="exp">Copy as JSON</button>
+</div>
+
+<div id="wrap">
+<svg id="map" viewBox="0 0 1602 2296" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1602" height="2296" fill="#e6f0d6"/>
+  <rect x="26" y="26" width="1550" height="2244" rx="60" fill="none" stroke="#9db086" stroke-width="6"/>
+  <text x="78" y="135" font-size="92" font-weight="800" fill="#2d5a3d" font-family="system-ui">Serengeti</text>
+  <text x="78" y="185" font-size="26" letter-spacing="8" fill="#556" font-family="system-ui">PARK MAP · GURUGRAM</text>
+  <g id="zones" class="z"></g>
+  <!-- pond -->
+  <g class="z">
+    <ellipse cx="730" cy="880" rx="365" ry="395" fill="#b9dc94"/>
+    <ellipse cx="730" cy="880" rx="330" ry="360" fill="#a5d3e6" stroke="#6aa8d4" stroke-width="5"/>
+    <rect x="703" y="488" width="50" height="215" fill="#c49a62"/>
+    <rect x="542" y="697" width="372" height="353" rx="30" fill="#efb5a0" stroke="#d1503f" stroke-width="5"/>
+    <rect x="542" y="697" width="372" height="95" rx="30" fill="#cc5240"/>
+    <text x="728" y="975">Cafe</text>
+    <text x="920" y="670">Pond</text>
+  </g>
+  <g class="z"><rect x="1104" y="748" width="60" height="248" rx="10" fill="#9c6e44"/>
+    <text transform="translate(1140,872) rotate(-90)" font-size="24">Stage</text></g>
+  <g id="you" style="display:none">
+    <circle id="acc" r="30" fill="#2a7de1" opacity=".18"/>
+    <circle class="pulse" r="26" fill="#2a7de1"/>
+    <circle r="20" fill="#2a7de1" stroke="#fff" stroke-width="7"/>
+  </g>
+  <g id="route"></g>
+  <g id="pins"></g>
+</svg>
+</div>
+
+<div id="bar">
+  <div id="where">Tap “Show my location” to begin.</div>
+  <button class="p" id="go">Show my location</button>
+  <div id="near">
+    <button data-t="Washrooms">🚻 Washrooms</button>
+    <button data-t="Cafe">☕ Cafe</button>
+    <button data-t="Reception">🛎 Reception</button>
+    <button data-t="Main entrance">🚪 Exit</button>
+    <button id="clr" style="display:none">✕ Clear</button>
+  </div>
+  <button id="calbtn" style="display:none">Calibrate</button>
+  <button id="sim" style="display:none">Test mode</button>
+</div>
+
+<script>
+// ---------- Zones (map pixel coordinates, 1602 x 2296) ----------
+const Z=[
+ ["Sandpit",67,224,280,243,"#f8e5a7"],
+ ["Farm animal enclosures",380,224,758,243,"#e9cc9f"],
+ ["Peppa Hill",1172,224,363,243,"#a8d080"],
+ ["Doll house & colouring area",67,508,280,182,"#f8d5dc"],
+ ["Koi pond & Vegetable garden",67,715,280,517,"#b6d98d"],
+ ["Amphitheater",1172,508,363,724,"#e2cba8"],
+ ["Washrooms",67,1259,280,165,"#cbd0ee"],
+ ["Pathway",380,1281,1155,122,"#f3e6c4"],
+ ["Pathway",747,1411,118,660,"#f3e6c4"],
+ ["Pathway",67,2114,1070,105,"#f3e6c4"],
+ ["Aviary",67,1493,280,578,"#c5e0f0"],
+ ["Garden",380,1493,333,578,"#a0d18a"],
+ ["Trampoline & Garden",900,1493,240,578,"#a0d18a"],
+ ["Reception",1172,1493,363,578,"#f9ce88"],
+ ["Main entrance",1172,2114,363,105,"#f2a99d"]
+];
+const zg=document.getElementById('zones');
+Z.forEach(([n,x,y,w,h,c])=>{
+  zg.insertAdjacentHTML('beforeend',`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="30" fill="${c}" stroke="#0002" stroke-width="3"/>`+
+   `<text x="${x+w/2}" y="${y+h/2+8}" ${w<150?'font-size="22"':''}>${n.replace(' & ','&amp;').replace('&amp;',' &amp; ')}</text>`);
+});
+// Detailed pond/cafe zones for "where am I" detection (checked before others)
+const SPECIAL=[["Cafe",542,697,372,353],["Stage",1104,748,60,248]];
+function zoneAt(x,y){
+  for(const [n,a,b,w,h] of SPECIAL) if(x>=a&&x<=a+w&&y>=b&&y<=b+h) return n;
+  for(const [n,a,b,w,h] of Z) if(x>=a&&x<=a+w&&y>=b&&y<=b+h) return n;
+  const dx=(x-730)/365, dy=(y-880)/395;
+  if(dx*dx+dy*dy<=1) return "Pond area";
+  return null;
+}
+
+// ---------- Georeferencing ----------
+// Control points: {lat,lon,x,y}. Replace with real surveyed points before launch,
+// or use Calibrate mode on site. Placeholder values below are NOT accurate.
+let CP = JSON.parse(localStorage.getItem('serengeti_cp')||'null') || [
+  {lat:28.4595,lon:77.0266,x:1350,y:2166},  // Main entrance  (placeholder)
+  {lat:28.4604,lon:77.0262,x:200,y:1580},   // Aviary         (placeholder)
+  {lat:28.4612,lon:77.0275,x:1350,y:340}    // Peppa Hill     (placeholder)
+];
+const R=6371000, rad=Math.PI/180;
+function toXY(lat,lon,o){return [(lon-o.lon)*rad*R*Math.cos(o.lat*rad),(lat-o.lat)*rad*R];}
+function solve3(M,v){ // Cramer's rule
+  const det=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  const D=det(M); if(Math.abs(D)<1e-9) return null;
+  return [0,1,2].map(i=>det(M.map((r,j)=>r.map((c,k)=>k===i?v[j]:c)))/D);
+}
+let T=null, origin=null;
+function fit(){
+  if(CP.length<3){T=null;return;}
+  origin={lat:CP[0].lat,lon:CP[0].lon};
+  const A=CP.map(p=>{const [e,n]=toXY(p.lat,p.lon,origin);return [e,n,1];});
+  const ata=[[0,0,0],[0,0,0],[0,0,0]], atx=[0,0,0], aty=[0,0,0];
+  A.forEach((r,i)=>{for(let a=0;a<3;a++){for(let b=0;b<3;b++)ata[a][b]+=r[a]*r[b];atx[a]+=r[a]*CP[i].x;aty[a]+=r[a]*CP[i].y;}});
+  const X=solve3(ata,atx), Y=solve3(ata,aty);
+  T=(X&&Y)?{X,Y}:null;
+}
+function project(lat,lon){
+  if(!T) return null;
+  const [e,n]=toXY(lat,lon,origin);
+  return [T.X[0]*e+T.X[1]*n+T.X[2], T.Y[0]*e+T.Y[1]*n+T.Y[2]];
+}
+function pxPerMeter(){ if(!T) return 1; return Math.hypot(T.X[0],T.Y[0]); }
+fit();
+
+// ---------- Location ----------
+const $=id=>document.getElementById(id);
+const you=$('you'), acc=$('acc'), where=$('where'), status=$('status');
+let watchId=null, last=null, smoothed=null, simulate=false, calMode=false, picked=null;
+const MARGIN=120; // px outside the map still treated as "at the park" (≈ boundary tolerance)
+
+function onFix(lat,lon,accuracy){
+  last={lat,lon,accuracy};
+  if(calMode){ $('calinfo').textContent=`GPS: ${lat.toFixed(6)}, ${lon.toFixed(6)} (±${Math.round(accuracy)} m). Points saved: ${CP.length}`; }
+  const p=project(lat,lon);
+  if(!p){ where.textContent="Map not calibrated yet."; return; }
+  const inside=p[0]>-MARGIN&&p[0]<1602+MARGIN&&p[1]>-MARGIN&&p[1]<2296+MARGIN;
+  if(!inside){
+    you.style.display='none';
+    where.innerHTML="You don't seem to be inside Serengeti yet. The blue dot appears once you arrive.";
+    status.textContent="Outside park"; return;
+  }
+  if(accuracy>50){ status.textContent=`Weak GPS (±${Math.round(accuracy)} m)`; }
+  else status.textContent=`GPS ±${Math.round(accuracy)} m`;
+  // smoothing: low-pass filter, weight better fixes more
+  const a=Math.min(0.6,Math.max(0.15,20/Math.max(accuracy,5)*0.3));
+  const cx=Math.min(1602,Math.max(0,p[0])), cy=Math.min(2296,Math.max(0,p[1]));
+  smoothed=smoothed?[smoothed[0]+(cx-smoothed[0])*a,smoothed[1]+(cy-smoothed[1])*a]:[cx,cy];
+  you.style.display='';
+  you.setAttribute('transform',`translate(${smoothed[0]},${smoothed[1]})`);
+  acc.setAttribute('r',Math.max(30,Math.min(300,accuracy*pxPerMeter())));
+  const z=zoneAt(...smoothed);
+  where.innerHTML=z?`You are near: <b>${z}</b>`:`You are in the park`;
+}
+function onErr(e){
+  const m={1:"Location permission denied. Enable it in your browser/site settings and reload.",
+           2:"Can't get a GPS signal. Try moving to an open area.",
+           3:"Location request timed out. Retrying…"}[e.code]||e.message;
+  where.textContent=m; status.textContent="No location";
+}
+function start(){
+  if(!('geolocation' in navigator)){where.textContent="This browser doesn't support location.";return;}
+  if(!window.isSecureContext){where.textContent="Location needs HTTPS. Open the secure (https://) link.";return;}
+  simulate=false; clearInterval(simTimer);
+  if(watchId!==null) navigator.geolocation.clearWatch(watchId);
+  status.textContent="Locating…";
+  watchId=navigator.geolocation.watchPosition(
+    p=>onFix(p.coords.latitude,p.coords.longitude,p.coords.accuracy),
+    onErr,{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
+}
+$('go').onclick=start;
+
+// ---------- Test mode: walks a path across the map using the calibration ----------
+let simTimer=null,simT=0;
+$('sim').onclick=()=>{
+  if(!T){where.textContent="Calibrate first.";return;}
+  if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}
+  clearInterval(simTimer);
+  const path=[[1350,2166],[900,2166],[800,1700],[800,1340],[1000,1340],[1350,1100],[730,880],[200,1000],[200,1500]];
+  // invert affine to get lat/lon for a map point
+  const [a,b,c]=T.X,[d,e,f]=T.Y, det=a*e-b*d;
+  const inv=(x,y)=>{const E=(e*(x-c)-b*(y-f))/det, N=(-d*(x-c)+a*(y-f))/det;
+    return [origin.lat+N/(rad*R), origin.lon+E/(rad*R*Math.cos(origin.lat*rad))];};
+  simT=0; simTimer=setInterval(()=>{
+    const s=simT/40, i=Math.floor(s)%(path.length-1), t=s-Math.floor(s);
+    const x=path[i][0]+(path[i+1][0]-path[i][0])*t, y=path[i][1]+(path[i+1][1]-path[i][1])*t;
+    const [la,lo]=inv(x,y); onFix(la,lo,8); simT++;
+  },100);
+};
+
+// ---------- Nearest-place finder ----------
+const TARGETS={"Washrooms":[207,1342],"Cafe":[728,1060],"Reception":[1353,1780],"Main entrance":[1350,2166]};
+let target=null;
+function drawRoute(){
+  const g=$('route'); g.innerHTML='';
+  $('clr').style.display=target?'':'none';
+  if(!target)return;
+  const t=TARGETS[target];
+  g.insertAdjacentHTML('beforeend',`<circle cx="${t[0]}" cy="${t[1]}" r="26" fill="#d1503f" stroke="#fff" stroke-width="7"/>`);
+  if(smoothed&&you.style.display!=='none'){
+    g.insertAdjacentHTML('afterbegin',`<line x1="${smoothed[0]}" y1="${smoothed[1]}" x2="${t[0]}" y2="${t[1]}" stroke="#d1503f" stroke-width="8" stroke-dasharray="20 14" stroke-linecap="round"/>`);
+    const m=Math.round(Math.hypot(t[0]-smoothed[0],t[1]-smoothed[1])/pxPerMeter());
+    where.innerHTML=`<b>${target}</b> is about <b>${m} m</b> away (straight line; follow the pathways).`;
+  } else where.innerHTML=`<b>${target}</b> is marked on the map. Turn on location to see the distance.`;
+}
+document.querySelectorAll('#near button[data-t]').forEach(b=>b.onclick=()=>{target=b.dataset.t;drawRoute();});
+$('clr').onclick=()=>{target=null;drawRoute();};
+setInterval(()=>{if(target)drawRoute();},1500);
+
+// ---------- Staff-only tools (?staff=1 + PIN) ----------
+const STAFF_PIN="2468"; // CHANGE THIS before launch
+if(new URLSearchParams(location.search).get('staff')==='1'){
+  $('calbtn').style.display='';$('sim').style.display='';
+}
+
+// ---------- Calibration mode ----------
+$('calbtn').onclick=()=>{
+  if(!calMode && prompt("Staff PIN")!==STAFF_PIN){alert("Wrong PIN");return;}
+  calMode=!calMode;$('cal').classList.toggle('on',calMode);
+  $('calbtn').textContent=calMode?'Exit calibration':'Calibrate'; if(calMode&&watchId===null)start(); renderPins();};
+const svg=$('map');
+svg.addEventListener('click',ev=>{
+  if(!calMode)return;
+  const pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;
+  const q=pt.matrixTransform(svg.getScreenCTM().inverse()); picked=[q.x,q.y]; renderPins();
+});
+$('addpt').onclick=()=>{
+  if(!picked||!last){alert("Tap a spot on the map and wait for a GPS fix first.");return;}
+  if(last.accuracy>15 && !confirm(`GPS is only ±${Math.round(last.accuracy)} m. Add anyway?`))return;
+  CP=CP.filter(p=>!p._ph); CP.push({lat:last.lat,lon:last.lon,x:Math.round(picked[0]),y:Math.round(picked[1])});
+  picked=null; fit(); renderPins(); $('calinfo').textContent=`Points: ${CP.length}`;
+};
+$('undo').onclick=()=>{CP.pop();fit();renderPins();};
+$('save').onclick=()=>{localStorage.setItem('serengeti_cp',JSON.stringify(CP));alert("Calibration saved on this device. Use 'Copy as JSON' and paste it into the CP array in the code so every visitor gets it.");};
+$('exp').onclick=()=>{navigator.clipboard?.writeText(JSON.stringify(CP));alert("Copied.");};
+function renderPins(){
+  const g=$('pins'); g.innerHTML='';
+  if(!calMode)return;
+  CP.forEach((p,i)=>g.insertAdjacentHTML('beforeend',`<circle cx="${p.x}" cy="${p.y}" r="16" fill="#d1503f"/><text x="${p.x}" y="${p.y-24}" font-size="30" text-anchor="middle" fill="#d1503f">${i+1}</text>`));
+  if(picked)g.insertAdjacentHTML('beforeend',`<circle cx="${picked[0]}" cy="${picked[1]}" r="18" fill="none" stroke="#000" stroke-width="5"/>`);
+}
+</script>
+</body>
+</html>

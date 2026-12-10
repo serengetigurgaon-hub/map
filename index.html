@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Welcome to Serengeti</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    font-family:system-ui,sans-serif;background:#e6f0d6;color:#1d2b22;text-align:center;padding:24px}
+  h1{font-size:44px;margin:0;color:#2d5a3d}
+  p{margin:0;max-width:420px;font-size:18px}
+  a.btn{background:#2d5a3d;color:#fff;padding:14px 28px;border-radius:12px;text-decoration:none;font-weight:600;font-size:18px}
+  #qr{background:#fff;padding:14px;border-radius:14px}
+  small{opacity:.7}
+  @media print{a.btn,small{display:none}}
+</style>
+</head>
+<body>
+  <h1>Serengeti</h1>
+  <p>Find your way around the park. Scan to open the live map on your phone.</p>
+  <div id="qr"></div>
+  <a class="btn" id="open" href="#">Open the map</a>
+  <small>When asked, tap “Allow” so we can show where you are. Your location never leaves your phone.</small>
+<script>
+  // CHANGE to wherever you host serengeti-map.html (must be https://)
+  const MAP_URL = new URL("serengeti-map.html", location.href).href;
+  document.getElementById('open').href = MAP_URL;
+  new QRCode(document.getElementById('qr'), {text: MAP_URL, width: 220, height: 220});
+</script>
+</body>
+</html>
